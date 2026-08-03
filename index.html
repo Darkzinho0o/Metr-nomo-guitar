@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pulso — Metrônomo Visual para Violão e Guitarra</title>
+  <meta name="description" content="Metrônomo visual e sonoro para praticar violão e guitarra no tempo certo." />
+  <link rel="icon" href="OIP.jpg" type="image/jpeg" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+  <nav class="top-nav">
+    <a href="index.html" class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      Pulso
+    </a>
+    <div class="nav-links">
+      <a href="index.html" class="active">Metrônomo</a>
+      <a href="pagina.html">Como usar</a>
+    </div>
+  </nav>
+
+  <main>
+    <section class="hero-copy">
+      <p class="eyebrow">Metrônomo visual</p>
+      <h1>Sinta o tempo, mesmo sem ouvir.</h1>
+      <p class="subtitle">
+        Ajuste o BPM, veja o pulso acender a cada tempo e acompanhe o compasso
+        com clareza. O som é um complemento — o visual é o guia principal.
+      </p>
+    </section>
+
+    <section class="metronome-panel" aria-label="Metrônomo">
+      <div class="pulse-stage">
+        <div class="pulse-ring-wrap">
+          <div class="pulse-ring" aria-hidden="true"></div>
+          <div class="pulse-core" id="pulseCore">
+            <span class="beat-count" id="beatCount">1</span>
+          </div>
+        </div>
+        <div class="beat-dots" id="beatDots" role="img" aria-label="Indicador de compasso"></div>
+      </div>
+
+      <div class="controls">
+        <div class="bpm-control">
+          <div class="bpm-row">
+            <button class="step-btn" id="bpmDown" aria-label="Diminuir BPM">−</button>
+            <div>
+              <div class="bpm-value"><span id="bpmValue">100</span> <span class="bpm-label">BPM</span></div>
+            </div>
+            <button class="step-btn" id="bpmUp" aria-label="Aumentar BPM">+</button>
+          </div>
+          <input type="range" id="bpmSlider" min="30" max="240" value="100" aria-label="Ajustar BPM" />
+        </div>
+
+        <div class="tap-row">
+          <button class="tap-btn" id="tapTempo">TAP TEMPO</button>
+        </div>
+
+        <div class="settings-grid">
+          <div class="field">
+            <label for="beatsPerBar">Tempos por compasso</label>
+            <select id="beatsPerBar">
+              <option value="2">2/4</option>
+              <option value="3">3/4</option>
+              <option value="4" selected>4/4</option>
+              <option value="6">6/8</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="soundToggleLabel">Som</label>
+            <div class="toggle-row" id="soundToggleLabel">
+              <span>Clique sonoro</span>
+              <label class="switch">
+                <input type="checkbox" id="soundToggle" checked />
+                <span class="slider-toggle"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="transport">
+          <button class="play-btn" id="playBtn">Iniciar</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Pulso · metrônomo visual feito para músicos que sentem o tempo com os olhos.
+  </footer>
+
+  <script>
+    (function () {
+      const bpmSlider = document.getElementById('bpmSlider');
+      const bpmValue = document.getElementById('bpmValue');
+      const bpmDown = document.getElementById('bpmDown');
+      const bpmUp = document.getElementById('bpmUp');
+      const playBtn = document.getElementById('playBtn');
+      const pulseCore = document.getElementById('pulseCore');
+      const beatCount = document.getElementById('beatCount');
+      const beatDotsWrap = document.getElementById('beatDots');
+      const beatsPerBarSelect = document.getElementById('beatsPerBar');
+      const soundToggle = document.getElementById('soundToggle');
+      const tapTempoBtn = document.getElementById('tapTempo');
+
+      let bpm = parseInt(bpmSlider.value, 10);
+      let beatsPerBar = parseInt(beatsPerBarSelect.value, 10);
+      let currentBeat = 0;
+      let isRunning = false;
+      let timerId = null;
+      let audioCtx = null;
+
+      let tapTimes = [];
+
+      function buildDots() {
+        beatDotsWrap.innerHTML = '';
+        for (let i = 0; i < beatsPerBar; i++) {
+          const dot = document.createElement('span');
+          dot.className = 'beat-dot';
+          beatDotsWrap.appendChild(dot);
+        }
+      }
+
+      function updateBpmDisplay() {
+        bpmValue.textContent = bpm;
+        bpmSlider.value = bpm;
+      }
+
+      function clampBpm(value) {
+        return Math.min(240, Math.max(30, value));
+      }
+
+      function setBpm(value) {
+        bpm = clampBpm(Math.round(value));
+        updateBpmDisplay();
+        if (isRunning) {
+          restartTimer();
+        }
+      }
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      }
+
+      function playClick(isStrong) {
+        if (!soundToggle.checked) return;
+        ensureAudio();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = isStrong ? 1400 : 900;
+        gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.09);
+      }
+
+      function flashBeat(index) {
+        const isStrong = index === 0;
+        beatCount.textContent = index + 1;
+
+        pulseCore.classList.remove('beat-active', 'beat-strong');
+        void pulseCore.offsetWidth; // restart animation
+        pulseCore.classList.add('beat-active');
+        if (isStrong) pulseCore.classList.add('beat-strong');
+
+        const dots = beatDotsWrap.querySelectorAll('.beat-dot');
+        dots.forEach((dot, i) => {
+          dot.classList.remove('is-current', 'is-strong');
+          if (i === index) {
+            dot.classList.add('is-current');
+            if (isStrong) dot.classList.add('is-strong');
+          }
+        });
+
+        playClick(isStrong);
+
+        setTimeout(() => {
+          pulseCore.classList.remove('beat-active', 'beat-strong');
+        }, 110);
+      }
+
+      function tick() {
+        flashBeat(currentBeat);
+        currentBeat = (currentBeat + 1) % beatsPerBar;
+      }
+
+      function startTimer() {
+        const intervalMs = 60000 / bpm;
+        currentBeat = 0;
+        tick();
+        timerId = setInterval(tick, intervalMs);
+      }
+
+      function restartTimer() {
+        clearInterval(timerId);
+        startTimer();
+      }
+
+      function stopTimer() {
+        clearInterval(timerId);
+        timerId = null;
+      }
+
+      playBtn.addEventListener('click', () => {
+        isRunning = !isRunning;
+        if (isRunning) {
+          ensureAudio();
+          playBtn.textContent = 'Parar';
+          playBtn.classList.add('is-running');
+          startTimer();
+        } else {
+          playBtn.textContent = 'Iniciar';
+          playBtn.classList.remove('is-running');
+          stopTimer();
+          pulseCore.classList.remove('beat-active', 'beat-strong');
+          beatDotsWrap.querySelectorAll('.beat-dot').forEach((d) => d.classList.remove('is-current', 'is-strong'));
+        }
+      });
+
+      bpmSlider.addEventListener('input', (e) => setBpm(parseInt(e.target.value, 10)));
+      bpmDown.addEventListener('click', () => setBpm(bpm - 1));
+      bpmUp.addEventListener('click', () => setBpm(bpm + 1));
+
+      beatsPerBarSelect.addEventListener('change', (e) => {
+        beatsPerBar = parseInt(e.target.value, 10);
+        currentBeat = 0;
+        buildDots();
+      });
+
+      tapTempoBtn.addEventListener('click', () => {
+        const now = performance.now();
+        tapTimes.push(now);
+        tapTimes = tapTimes.filter((t) => now - t < 3000);
+        if (tapTimes.length >= 2) {
+          const intervals = [];
+          for (let i = 1; i < tapTimes.length; i++) {
+            intervals.push(tapTimes[i] - tapTimes[i - 1]);
+          }
+          const avg = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+          const tappedBpm = 60000 / avg;
+          setBpm(tappedBpm);
+        }
+      });
+
+      buildDots();
+      updateBpmDisplay();
+    })();
+  </script>
+</body>
+</html>
